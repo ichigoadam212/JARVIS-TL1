@@ -6,15 +6,24 @@ from types import MappingProxyType
 from typing import Any
 
 
+_IMMUTABLE_LEAVES = (type(None), bool, int, float, complex, str, bytes)
+
+
 def _freeze(value: Any) -> Any:
-    """Copy nested containers into read-only equivalents for stable delivery."""
+    """Copy nested containers and reject mutable/opaque leaves."""
     if isinstance(value, Mapping):
         return MappingProxyType({key: _freeze(item) for key, item in value.items()})
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(item) for item in value)
     if isinstance(value, (set, frozenset)):
         return frozenset(_freeze(item) for item in value)
-    return value
+    if isinstance(value, (bytearray, memoryview)):
+        return bytes(value)
+    if isinstance(value, _IMMUTABLE_LEAVES):
+        return value
+    raise TypeError(
+        f"unsupported mutable or opaque event payload value: {type(value).__name__}"
+    )
 
 
 @dataclass(frozen=True, slots=True)
