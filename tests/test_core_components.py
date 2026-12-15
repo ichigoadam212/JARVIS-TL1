@@ -36,6 +36,34 @@ def test_event_payload_is_deeply_copied_and_read_only():
         event.payload["nested"]["items"].append(3)
 
 
+def test_event_payload_copies_mutable_binary_leaves():
+    source = bytearray(b"original")
+    event = Event("demo", {"data": source})
+
+    source[0] = ord("X")
+
+    assert event.payload["data"] == b"original"
+    assert isinstance(event.payload["data"], bytes)
+
+
+def test_event_payload_copies_memoryview_leaves():
+    source = bytearray(b"original")
+    event = Event("demo", {"data": memoryview(source)})
+
+    source[0] = ord("X")
+
+    assert event.payload["data"] == b"original"
+    assert isinstance(event.payload["data"], bytes)
+
+
+def test_event_payload_rejects_unsupported_opaque_leaves():
+    class MutablePayload:
+        pass
+
+    with pytest.raises(TypeError, match="unsupported mutable or opaque"):
+        Event("demo", {"data": MutablePayload()})
+
+
 def test_event_bus_wildcard_subscription():
     bus = EventBus()
     received = []
@@ -129,7 +157,6 @@ def test_guardian_emits_failure_after_threshold_and_recovery():
     healthy["value"] = True
     assert guardian.run_once()[0].consecutive_failures == 0
     assert events[-1].name == "guardian.check_recovered"
-
 
 
 def test_secret_owner_only_requires_owner_and_explicit_secret_authorization():
